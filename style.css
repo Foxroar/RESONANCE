@@ -3,3 +3,5 @@
 main{width:100%;z-index:1}section{grid-template-columns:minmax(0,1fr);min-width:0}section>* ,label,details{min-width:0;max-width:100%}audio,select,input[type=file],input[type=range],section>button{width:100%;min-width:0}details label{margin:12px 0}.toggle{display:flex;align-items:center;gap:10px}#status{overflow-wrap:anywhere}#show{z-index:2;bottom:max(20px,env(safe-area-inset-bottom))}@media(max-width:480px){main{padding:12px}section{padding:14px;margin-top:16px}button,select{min-height:44px}}
 
 #conductor{position:fixed;right:12px;top:20%;z-index:3;max-width:45vw}#conductorActions:not([hidden]){display:grid;gap:6px;padding:8px;background:#10121de8;border-radius:12px}#conductor button{font-size:13px;padding:8px;min-height:44px}#conductorStatus{font-size:11px;overflow-wrap:anywhere}#conductorActions[hidden]{display:none}
+
+#pathSurface{position:fixed;inset:0;z-index:2;touch-action:none}#pathSurface[hidden]{display:none}#show{z-index:4}#conductor{z-index:5}
