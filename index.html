@@ -13,12 +13,17 @@
 <div id="pathSurface" hidden aria-hidden="true">
 </div>
 <main>
-<header>
-<h1>R E S O N A N C E</h1>
-<p>Music is not merely something we hear. It is somewhere we can go.</p>
+<header class="arrival">
+<div class="wordmark"><span class="wordmark-icon" aria-hidden="true">◉</span><h1>RESONANCE</h1></div>
+<div class="arrival-copy">
+<h2 id="invitation">Where shall<br class="wide-break"> we go today?</h2>
+<p>Music is not merely something we hear.<br> It is somewhere we can go.</p>
+</div>
 </header>
 <section id="controls" aria-labelledby="invitation">
-<h2 id="invitation">Where shall we go today?</h2>
+<div class="launch">
+<div class="directions">
+<h3>Choose an intention</h3>
 <div id="invitations">
 <button aria-pressed="false" data-world="tunnel" data-palette="4">Take me somewhere unfamiliar.</button>
 <button aria-pressed="false" data-world="sanctuary" data-palette="1" data-pace="45">Let me wander through a universe of ancient memories.</button>
@@ -27,16 +32,20 @@
 </div>
 <label>Creative intention <input id="intention" maxlength="240" placeholder="Ancient forests, cosmic oceans, crystalline temples">
 </label>
+</div>
+<div class="media-controls">
+<h3>Bring your music</h3>
+<label>Import audio or video <input id="file" type="file"></label>
+<audio id="audio" controls preload="metadata"></audio>
 <label>Personal images <input id="personalImages" type="file" accept="image/*" multiple>
 </label>
 <p id="imageStatus" role="status">
 </p>
-<label>Import audio or video <input id="file" type="file">
-</label>
-<audio id="audio" controls preload="metadata">
-</audio>
 <button id="start">Start journey</button>
 <button id="exitFromControls" hidden>Exit journey</button>
+<p id="status" role="status">Start in silence or import a track.</p>
+</div>
+</div>
 <details id="studio">
 <summary>Creative Studio</summary>
 <div class="studio-controls">
@@ -85,7 +94,7 @@
 <label>Rendering world <select id="renderer">
 <option value="classic">Classic Living Harmonics</option>
 <option value="tunnel">Harmonic tunnel</option>
-<option value="sanctuary">Dimensional sanctuary</option>
+<option value="sanctuary" selected>Dimensional sanctuary</option>
 <option value="architecture">Geometric architecture</option>
 </select>
 </label>
@@ -142,7 +151,6 @@
 </details>
 </div>
 </details>
-<p id="status" role="status">Ambient preview • import an audio file to begin.</p>
 </section>
 <div id="journeyBar" hidden>
 <p id="journeyStatus" role="status">

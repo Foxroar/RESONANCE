@@ -7,10 +7,10 @@ Serve the repository with `python3 -m http.server 8000`. Start with an invitatio
 
 ## Development
 
-The Vercel build copies `index.html`, `style.css`, and `engine.js` into `dist/`. GitHub Actions checks syntax, packages the same files, and runs Chromium and WebKit browser smoke tests. The tests generate their own local audio and image fixtures.
+The Vercel build copies `index.html`, `style.css`, `engine.js`, and `arrival.webp` into `dist/`. GitHub Actions checks syntax, packages the same files, and runs Chromium and WebKit browser smoke tests. The tests generate their own local audio and image fixtures.
 
 ```sh
-mkdir -p dist && cp index.html style.css engine.js dist/
+mkdir -p dist && cp index.html style.css engine.js arrival.webp dist/
 python -m pip install playwright==1.62.0
 python -m playwright install --with-deps chromium webkit
 python tests/browser_smoke.py --browser chromium
