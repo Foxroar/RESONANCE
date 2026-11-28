@@ -46,12 +46,13 @@ $('start').onclick = async () => {
     }
   }
   resetEnding();
+  journeyPhase = sectionEnergy = 0;
   $('exitFromControls').hidden = false;
   setImmersive(true);
 };
 audio.addEventListener('play', enableAnalysis);
 audio.addEventListener('error',()=>{$('status').textContent='This media could not be decoded. Try MP3, M4A, WAV or MP4 with audio.'});
-$('variation').onclick=()=>{seed=Math.random()*100;targetSeed=seed; needsFrame=true; $('status').textContent='New visual variation generated';};
+$('variation').onclick=()=>{seed=Math.random()*100; needsFrame=true; $('status').textContent='New visual variation generated';};
 function setPaused(value) {
   paused = value;
   needsFrame = true;
@@ -89,6 +90,11 @@ function exitJourney() {
 }
 function sample(lo,hi){const hz=ac.sampleRate/analyser.fftSize;let sum=0,n=0;for(let i=Math.max(1,Math.ceil(lo/hz));i<Math.min(bins.length,Math.ceil(hi/hz));i++){sum+=bins[i];n++}return sum/(255*Math.max(n,1))}
 function color(i,l,a,shift=0){return 'hsla('+((hues[i]+shift+360)%360)+',90%,'+l+'%,'+clamp(a)+')'}
+function smoothstep(min, max, value) {
+  const fraction = clamp((value - min) / (max - min));
+  return fraction * fraction * (3 - 2 * fraction);
+}
+
 function draw(now=performance.now()){
 requestAnimationFrame(draw);
 const elapsed = (now-last)/1000;
@@ -102,16 +108,43 @@ last = now;
 needsFrame = false;
 if (gpu && $('renderer').value !== 'classic' && !paused && elapsed < .25) adaptQuality(elapsed);
 t += dt;
-updatePath(dt);updateImagery(dt); if($('evolve').checked){if(t>=nextEvolution){targetSeed=Math.random()*100;nextEvolution=t+Number($('evolutionRate').value);}seed+=(targetSeed-seed)*dt*.12;}const active=analyser&&!audio.paused;let raw=edges.slice(0,7).map((_,i)=>.06+.035*Math.sin(t*.4+i));if(active){analyser.getByteFrequencyData(bins);raw=raw.map((_,i)=>sample(edges[i],edges[i+1]))}flux=raw.reduce((s,v,i)=>s+Math.max(0,v-previous[i]),0);previous=raw;for(let i=0;i<7;i++)bands[i]+=(raw[i]-bands[i])*(1-Math.exp(-dt*7));const e=bands.reduce((a,b)=>a+b,0)/7;energy+=(e-energy)*dt*4;baseline+=(e-baseline)*dt*.35;life+=(clamp(energy*1.8+Math.max(0,e-baseline)*2)-life)*dt*.7;travelClock+=dt*(.35+life*1.1);
+updatePath(dt);
+updateImagery(dt);
+const active = analyser && !audio.paused;
+let raw = edges.slice(0, 7).map((_, i) => .06 + .035 * Math.sin(t * .4 + i));
+if (active) {
+  analyser.getByteFrequencyData(bins);
+  raw = raw.map((_, i) => sample(edges[i], edges[i + 1]));
+}
+flux = raw.reduce((sum, value, i) => sum + Math.max(0, value - previous[i]), 0);
+previous = raw;
+for (let i = 0; i < 7; i++) bands[i] += (raw[i] - bands[i]) * (1 - Math.exp(-dt * 7));
+const mean = bands.reduce((sum, band) => sum + band, 0) / 7;
+energy += (mean - energy) * dt * 4;
+baseline += (mean - baseline) * dt * .35;
+life += (clamp(energy * 1.8 + Math.max(0, mean - baseline) * 2) - life) * dt * .7;
+const growing = $('evolve').checked && !reduced.matches;
+const rise = active ? clamp((mean - baseline) * 5 + (bands[0] + bands[1]) * .45) : 0;
+sectionEnergy += (rise - sectionEnergy) * (1 - Math.exp(-dt * (rise > sectionEnergy ? 2 : .65)));
+if (growing && !endingActive) {
+  const pace = Number($('evolutionRate').value);
+  journeyPhase += dt * (1 + sectionEnergy * .85) / (pace * 4);
+}
+const arc = journeyPhase % 1;
+const opening = smoothstep(.02, .30, arc) * (1 - smoothstep(.68, .98, arc));
+const flowering = smoothstep(.25, .53, arc) * (1 - smoothstep(.63, .89, arc));
+const root = growing ? opening * (1 - ending) : 0;
+const bloom = growing ? flowering * (1 - ending) : 0;
+travelClock += dt * (.35 + life * 1.1 + bloom * .62);
 if(active&&flux>.22&&t-lastBeat>.28){const gap=t-lastBeat;if(gap<1.5&&gap>.3)period=period*.8+gap*.2;lastBeat=t;bursts.push({time:t,band:raw.indexOf(Math.max(...raw)),power:clamp(flux)});if(bursts.length>12)bursts.shift()}
 const k=+$('intensity').value,mode=$('mode').value,R=Math.min(w,h)*.46,anticipation=active&&t-lastBeat<period*1.5?Math.pow(clamp((t-lastBeat)/period),4):0;
-if($('renderer').value!=='classic'&&gpu){drawDimension(dt);return;}
-ctx.fillStyle='#050610';ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(w/2,h/2);
+if($('renderer').value!=='classic'&&gpu){drawDimension(dt, root, bloom);return;}
+ctx.fillStyle='#050610';ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(w/2,h/2);ctx.scale(1 + root * .13, 1 + root * .13);
 for(let i=0;i<7;i++){const a=i*6.283/7+t*.06+seed, x=Math.cos(a)*R*.42,y=Math.sin(a)*R*.42;const g=ctx.createRadialGradient(x,y,0,x,y,R*(.65+bands[i]));g.addColorStop(0,color(i,48,(.04+bands[i]*.32)*k));g.addColorStop(1,color(i,15,0));ctx.fillStyle=g;ctx.fillRect(-w/2,-h/2,w,h)}
 ctx.globalCompositeOperation='lighter';
 const symmetry=mode==='Sacred Geometry'?12:mode==='Meditation'?6:8+Math.floor(seed%5),speed=mode==='Meditation'?.045:.12;
 for(let i=0;i<7;i++){const b=bands[i],n=symmetry,rad=R*(.16+i*.105)*(1+b*.25+anticipation*.025);ctx.strokeStyle=color(i,55+b*25,(.14+b*.6)*k);ctx.lineWidth=.6+b*1.5;ctx.shadowColor=color(i,65,.8);ctx.shadowBlur=5+b*16;
-for(let j=0;j<n;j++){const a=j*6.283/n+t*speed*(i%2?1:-1)+seed;ctx.beginPath();if(mode==='Cymatic Immersion'){for(let q=0;q<=100;q++){const z=q*6.283/100,r=rad*(1+.18*Math.cos(z*n+a)+.07*Math.sin(z*(i+3)));const x=Math.cos(z)*r,y=Math.sin(z)*r;q?ctx.lineTo(x,y):ctx.moveTo(x,y)}}else if((i+Math.floor(seed))%3===0){for(let q=0;q<=6;q++){const z=a+q*Math.PI/3,x=Math.cos(z)*rad+Math.cos(a)*rad*.36,y=Math.sin(z)*rad+Math.sin(a)*rad*.36;q?ctx.lineTo(x,y):ctx.moveTo(x,y)}}else{ctx.ellipse(Math.cos(a)*rad*.46,Math.sin(a)*rad*.46,rad,rad*(.25+b*.5),a,0,6.283)}ctx.stroke();if(mode==='Cymatic Immersion')break}}
+for(let j=0;j<n;j++){const a=j*6.283/n+(t*speed+bloom*.4)*(i%2?1:-1)+seed;ctx.beginPath();if(mode==='Cymatic Immersion'){for(let q=0;q<=100;q++){const z=q*6.283/100,r=rad*(1+.18*Math.cos(z*n+a)+.07*Math.sin(z*(i+3)));const x=Math.cos(z)*r,y=Math.sin(z)*r;q?ctx.lineTo(x,y):ctx.moveTo(x,y)}}else if((i+Math.floor(seed))%3===0){for(let q=0;q<=6;q++){const z=a+q*Math.PI/3,x=Math.cos(z)*rad+Math.cos(a)*rad*.36,y=Math.sin(z)*rad+Math.sin(a)*rad*.36;q?ctx.lineTo(x,y):ctx.moveTo(x,y)}}else{ctx.ellipse(Math.cos(a)*rad*.46,Math.sin(a)*rad*.46,rad,rad*(.25+b*.5),a,0,6.283)}ctx.stroke();if(mode==='Cymatic Immersion')break}}
 ctx.shadowBlur=0;
 for(let i=0;i<7;i++){ctx.fillStyle=color(i,68,(.2+bands[i]*.65)*k);for(let j=0;j<100;j++){const a=j*2.39996+seed+i+t*.09*(i+1),r=R*Math.sqrt(j/100)*(.65+bands[i]*.45),wave=Math.sin(a*symmetry+r/R*12+t*.5);if(mode==='Cymatic Immersion'&&Math.abs(wave)>.2)continue;const x=Math.cos(a)*r,y=Math.sin(a)*r;ctx.fillRect(x,y,1+bands[i]*2,1+bands[i]*2)}}
 bursts=bursts.filter(b=>t-b.time<1.6);for(const b of bursts){const age=t-b.time,r=R*(.12+age*.9);ctx.strokeStyle=color(b.band,75,(1-age/1.6)*b.power*.5*k);ctx.lineWidth=1+b.power*2;ctx.beginPath();ctx.arc(0,0,r,0,6.283);ctx.stroke();for(let j=0;j<24;j++){const a=j*6.283/24+seed;ctx.fillStyle=color(b.band,80,(1-age/1.6)*.6);ctx.fillRect(Math.cos(a)*r,Math.sin(a)*r,2,2)}}
@@ -140,7 +173,8 @@ function adaptQuality(elapsed) {
   if (frameAverage > .047) adaptiveScale = Math.max(.55, adaptiveScale - .1);
   if (frameAverage < .036) adaptiveScale = Math.min(1, adaptiveScale + .05);
 }
-let gpu=null,targetSeed=seed,nextEvolution=0,worldMorph=1,life=0,travelClock=0;
+let gpu=null,worldMorph=1,life=0,travelClock=0;
+let journeyPhase = 0, sectionEnergy = 0;
 $('randomize').onclick=()=>{const options=['tunnel','sanctuary','architecture'];const choices=options.filter(x=>x!==$('renderer').value);$('renderer').value=choices[Math.floor(Math.random()*choices.length)];$('renderer').onchange();$('variation').click();};
 function initDimension(){
  const gl=dimensional.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL unavailable');
@@ -152,7 +186,7 @@ precision mediump float;
 #endif
 
 uniform vec2 res, steer;
-uniform float time, energy, seed, mode, mid, pulse, life, travelClock, palette, gesture, gestureAge, zoom;
+uniform float time, energy, seed, mode, mid, pulse, life, travelClock, palette, gesture, gestureAge, zoom, growth, blossom, unfold;
 uniform vec3 low, high;
 
 mat2 rot(float angle) {
@@ -171,12 +205,15 @@ float portal(vec3 p) {
   float z = mod(p.z + 1.6, 5.8) - 2.9;
   float phase = seed * .19 + bay * .61;
   vec2 xy = p.xy - .22 * vec2(sin(bay * .8), cos(bay * .6));
+  xy = rot((growth * .26 + blossom * .27) * sin(bay * .8 + z * .7 + seed)) * xy;
   float r = length(xy);
   float a = atan(xy.y, xy.x + .00001);
   float swell = life * .42 + low.x * .33;
   float petal = sin(a * 6. + phase + z * .35);
+  float variation = .5 + .5 * sin(unfold + bay * .46);
+  petal = mix(petal, sin(a * 9. - phase + z * .64), blossom * variation * .78);
   float bevel = cos(a * 12. - phase) * .10;
-  float aperture = 1.32 + swell + .19 * petal + bevel;
+  float aperture = 1.32 + swell + growth * .32 + (.19 + blossom * .28) * petal + bevel;
   float rim = length(vec2((r - aperture) * .86, z * 1.5)) - .115;
   float outer = length(vec2(r - aperture - .38, z + .26)) - .047;
   float inner = length(vec2(r - aperture + .18, z - .12)) - .028;
@@ -195,6 +232,13 @@ float portal(vec3 p) {
   float architecture = min(crystal, min(arch, outer));
   float shape = mix(tunnel, sanctuary, clamp(mode, 0., 1.));
   shape = mix(shape, architecture, clamp(mode - 1., 0., 1.));
+  // Reveal additional ribs by moving them into the aperture as the bloom opens.
+  float petalTip = aperture + .37 + sin(a * 6. - phase * .5 + unfold) * .46;
+  float crown = length(vec2(r - petalTip, z * 1.12 - .36 * petal)) - (.018 + blossom * .041);
+  float stem = abs(sin(a * 3. + phase + z * .32)) * max(r, .5);
+  float branch = max(stem - .06, abs(z + (r - aperture) * .58) - .08);
+  branch = max(branch, max(aperture + .28 - r, r - 3.9));
+  shape = min(shape, min(crown + (1. - blossom) * .31, branch + (1. - growth) * .24));
   return shape + .013 * sin(24. * xy.x) * sin(27. * xy.y) * sin(18. * z);
 }
 
@@ -212,7 +256,7 @@ void main() {
   vec2 camera = .22 * vec2(sin(time * .27), cos(time * .20)) + steer * .64;
   vec3 ro = vec3(camera, travelClock);
   vec2 lens = rot(sin(time * .16 + seed) * .11) * uv;
-  vec3 rd = normalize(vec3(lens - camera * .34, 1.55 * zoom));
+  vec3 rd = normalize(vec3(lens - camera * .34, (1.55 - blossom * .18) * zoom));
 
   float depth = .04;
   float glow = 0.;
@@ -265,7 +309,7 @@ void main() {
   color += glowColor * horizon * haze * (.16 + life * .34);
   color += glowColor * glow * (.16 + mid * .28 + energy * .28);
   color += metal * (spotlight * (.27 + .38 * life) + dust * .56);
-  color += mix(glowColor, metal, .59) * shafts * (.13 + .78 * life);
+  color += mix(glowColor, metal, .59) * shafts * (.13 + .60 * life + blossom * .63);
 
   if (hit > .5) {
     vec3 p = ro + rd * depth;
@@ -281,7 +325,7 @@ void main() {
     vec3 surface = shadow * (.42 + diffuse * 2.2 + grain * .38);
     surface += metal * (diffuse * diffuse * (.28 + low.y * .28) + filament * (.13 + high.y * .33));
     float trim = edge * (.10 + .90 * filament);
-    surface += metal * trim * (.42 + high.z * .57);
+    surface += metal * trim * (.42 + high.z * .57 + blossom * .30);
     surface += glowColor * edge * (.20 + pulse * .14);
     color = mix(color, surface + color * .25, exp(-depth * .097));
   }
@@ -303,12 +347,12 @@ void main() {
   color = 1. - exp(-color * 1.35);
   gl_FragColor = vec4(pow(color, vec3(.79)), 1.);
 }
-`));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const a=gl.getAttribLocation(p,'pos');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);const u={};for(const n of ['res','time','energy','seed','mode','low','high','mid','pulse','life','travelClock','palette','gesture','gestureAge','steer','zoom'])u[n]=gl.getUniformLocation(p,n);return {gl,u};
+`));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const a=gl.getAttribLocation(p,'pos');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);const u={};for(const n of ['res','time','energy','seed','mode','low','high','mid','pulse','life','travelClock','palette','gesture','gestureAge','steer','zoom','growth','blossom','unfold'])u[n]=gl.getUniformLocation(p,n);return {gl,u};
 }
 function fallbackDimension(){needsFrame=true; $('renderer').value='classic';dimensional.style.display='none';canvas.style.visibility='visible';syncPath();}
 dimensional.addEventListener('webglcontextlost',e=>{e.preventDefault();gpu=null;fallbackDimension();$('status').textContent='GPU context lost; classic renderer restored.'});
 $('renderer').onchange=()=>{needsFrame=true;if($('renderer').value==='classic'){fallbackDimension();return}try{gpu=gpu||initDimension();dimensional.style.display='block';canvas.style.visibility='hidden';syncPath()}catch(e){fallbackDimension();$('status').textContent='GPU renderer unavailable; classic mode retained.'}};
-function drawDimension(dt){if(!gpu||$('renderer').value==='classic')return;const {gl,u}=gpu;const scale=Number($('quality').value)*adaptiveScale;const dw=Math.max(1,Math.floor(innerWidth*scale)),dh=Math.max(1,Math.floor(innerHeight*scale));if(dimensional.width!==dw||dimensional.height!==dh){dimensional.width=dw;dimensional.height=dh}gl.viewport(0,0,dw,dh);gl.uniform2f(u.res,dw,dh);gl.uniform1f(u.time,t);gl.uniform1f(u.energy,Math.min(.8,energy*Number($('intensity').value)));gl.uniform1f(u.seed,seed);const selected=$('renderer').selectedIndex-1;worldMorph=paused||!$('controls').hidden?selected:worldMorph+(selected-worldMorph)*(1-Math.exp(-dt*1.5));gl.uniform1f(u.mode,worldMorph);gl.uniform1f(u.life,life);gl.uniform2f(u.steer,steer.x,steer.y);gl.uniform1f(u.zoom,steer.zoom);gl.uniform1f(u.gesture,gesture);gl.uniform1f(u.gestureAge,Math.min(5,t-gestureStart));gl.uniform1f(u.palette,Number($('palette').value));gl.uniform1f(u.travelClock,travelClock);gl.uniform1f(u.mid,bands[3]);gl.uniform1f(u.pulse,Math.exp(-Math.max(0,t-lastBeat)*3));gl.uniform3f(u.low,bands[0],bands[1],bands[2]);gl.uniform3f(u.high,bands[4],bands[5],bands[6]);gl.drawArrays(gl.TRIANGLES,0,3);}
+function drawDimension(dt, growth, blossom){if(!gpu||$('renderer').value==='classic')return;const {gl,u}=gpu;const scale=Number($('quality').value)*adaptiveScale;const dw=Math.max(1,Math.floor(innerWidth*scale)),dh=Math.max(1,Math.floor(innerHeight*scale));if(dimensional.width!==dw||dimensional.height!==dh){dimensional.width=dw;dimensional.height=dh}gl.viewport(0,0,dw,dh);gl.uniform2f(u.res,dw,dh);gl.uniform1f(u.time,t);gl.uniform1f(u.energy,Math.min(.8,energy*Number($('intensity').value)));gl.uniform1f(u.seed,seed);const selected=$('renderer').selectedIndex-1;worldMorph=paused||!$('controls').hidden?selected:worldMorph+(selected-worldMorph)*(1-Math.exp(-dt*1.5));gl.uniform1f(u.mode,worldMorph);gl.uniform1f(u.life,life);gl.uniform1f(u.growth,growth);gl.uniform1f(u.blossom,blossom);gl.uniform1f(u.unfold,journeyPhase*2.39996%6.2831853);gl.uniform2f(u.steer,steer.x,steer.y);gl.uniform1f(u.zoom,steer.zoom);gl.uniform1f(u.gesture,gesture);gl.uniform1f(u.gestureAge,Math.min(5,t-gestureStart));gl.uniform1f(u.palette,Number($('palette').value));gl.uniform1f(u.travelClock,travelClock);gl.uniform1f(u.mid,bands[3]);gl.uniform1f(u.pulse,Math.exp(-Math.max(0,t-lastBeat)*3));gl.uniform3f(u.low,bands[0],bands[1],bands[2]);gl.uniform3f(u.high,bands[4],bands[5],bands[6]);gl.drawArrays(gl.TRIANGLES,0,3);}
 
 let gesture=0,gestureStart=-10;const reduced=matchMedia('(prefers-reduced-motion: reduce)');let signature={};try{signature=JSON.parse(localStorage.getItem('resonance-signature')||'{}')||{}}catch{}function saveSignature(){try{localStorage.setItem('resonance-signature',JSON.stringify(signature))}catch{}}$('conductorToggle').onclick=()=>{const panel=$('conductorActions');panel.hidden=!panel.hidden;$('conductorToggle').setAttribute('aria-expanded',String(!panel.hidden))};for(const b of document.querySelectorAll('[data-gesture]'))b.onclick=()=>{if(paused||reduced.matches){$('conductorStatus').textContent='Effects unavailable while visuals are paused or reduced motion is enabled.';return}if(!gpu||$('renderer').value==='classic'){$('conductorStatus').textContent='Select a dimensional world first.';return}gesture=Number(b.dataset.gesture);gestureStart=t;$('conductorStatus').textContent=b.textContent+' activated';if($('learn').checked){signature[gesture]=(Number(signature[gesture])||0)+1;saveSignature()}};$('resetSignature').onclick=()=>{signature={};try{localStorage.removeItem('resonance-signature')}catch{}$('status').textContent='Conductor preference history cleared.'};
 const steer = {x: 0, y: 0, zoom: 1, tx: 0, ty: 0, tz: 1};
@@ -440,16 +484,16 @@ for (const invitation of invitations) {
     invitations.forEach(button => button.setAttribute('aria-pressed', String(button === invitation)));
     $('intention').value = invitation.textContent;
     $('evolve').checked = true;
-    $('evolutionRate').value = invitation.dataset.pace || '20';
+    $('evolutionRate').value = invitation.dataset.pace || '7';
     $('palette').value = invitation.dataset.palette;
     $('renderer').value = invitation.dataset.world;
     $('renderer').onchange();
-    seed = targetSeed = Math.random() * 100;
+    seed = Math.random() * 100;
     needsFrame = true;
   };
 }
 $('controls').addEventListener('input', () => { needsFrame = true; });
 $('intention').addEventListener('change',()=>{const v=$('intention').value.toLowerCase();const rules=[[/forest|garden|ocean|nature/,2],[/ancient|temple|desert|gold/,1],[/cosmic|space|star/,0],[/fire|volcan|ember/,3],[/dream|mystic|violet/,4],[/monochrome|obsidian|black/,5]];const match=rules.find(([re])=>re.test(v));if(match)$('palette').value=String(match[1]);$('status').textContent=match?'Intention matched to a cinematic palette.':'Intention saved in the current journey; no matching palette.'});
 $('saveImprint').onclick=()=>{const data={version:1,kind:'resonance-imprint',seed,renderer:$('renderer').value,palette:Number($('palette').value),intensity:Number($('intensity').value),mode:$('mode').value,intention:$('intention').value.slice(0,240)};const u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='resonance-imprint.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)};
-$('loadImprint').onchange=async()=>{try{const f=$('loadImprint').files[0];if(!f||f.size>16384)throw Error('Invalid imprint size');const d=JSON.parse(await f.text());if(d.version!==1||d.kind!=='resonance-imprint'||!Number.isFinite(d.seed)||d.seed<0||d.seed>100||!['classic','tunnel','sanctuary','architecture'].includes(d.renderer)||!Number.isInteger(d.palette)||d.palette<0||d.palette>5||!Number.isFinite(d.intensity)||d.intensity<.2||d.intensity>1.5||!Array.from($('mode').options).some(o=>o.value===d.mode)||typeof d.intention!=='string'||d.intention.length>240)throw Error('Unsupported imprint');seed=targetSeed=d.seed;$('renderer').value=d.renderer;$('renderer').onchange();$('palette').value=String(d.palette);$('intensity').value=String(d.intensity);$('mode').value=d.mode;$('intention').value=d.intention;$('evolve').checked=false;$('memoryStatus').textContent='Imprint restored; music and personal images remain separate.'}catch(e){$('memoryStatus').textContent=e.message}};
+$('loadImprint').onchange=async()=>{try{const f=$('loadImprint').files[0];if(!f||f.size>16384)throw Error('Invalid imprint size');const d=JSON.parse(await f.text());if(d.version!==1||d.kind!=='resonance-imprint'||!Number.isFinite(d.seed)||d.seed<0||d.seed>100||!['classic','tunnel','sanctuary','architecture'].includes(d.renderer)||!Number.isInteger(d.palette)||d.palette<0||d.palette>5||!Number.isFinite(d.intensity)||d.intensity<.2||d.intensity>1.5||!Array.from($('mode').options).some(o=>o.value===d.mode)||typeof d.intention!=='string'||d.intention.length>240)throw Error('Unsupported imprint');seed=d.seed;journeyPhase=sectionEnergy=0;$('renderer').value=d.renderer;$('renderer').onchange();$('palette').value=String(d.palette);$('intensity').value=String(d.intensity);$('mode').value=d.mode;$('intention').value=d.intention;$('evolve').checked=false;$('memoryStatus').textContent='Imprint restored; music and personal images remain separate.'}catch(e){$('memoryStatus').textContent=e.message}};
 draw();

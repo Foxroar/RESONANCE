@@ -36,6 +36,19 @@ def run(browser, origin, browser_name):
     if browser_name == "chromium":
         page.add_init_script("""{
           const gl = WebGLRenderingContext.prototype;
+          const locations = new WeakMap();
+          const getUniform = gl.getUniformLocation;
+          gl.getUniformLocation = function(program, name) {
+            const location = getUniform.call(this, program, name);
+            if (location) locations.set(location, name);
+            return location;
+          };
+          const uniform1f = gl.uniform1f;
+          gl.uniform1f = function(location, value) {
+            const name = locations.get(location);
+            if (name === 'growth' || name === 'blossom') window[name] = value;
+            return uniform1f.call(this, location, value);
+          };
           const draw = gl.drawArrays;
           gl.drawArrays = function(...args) {
             draw.apply(this, args);
@@ -79,6 +92,7 @@ def run(browser, origin, browser_name):
         page.wait_for_function("window.sceneRendered")
     page.locator("#palette").select_option("5")
     page.locator("#quality").select_option("0.45")
+    page.locator("#evolutionRate").select_option("4")
     page.locator("#intention").fill("Ancient gardens")
     page.locator("#intention").press("Tab")
     expect(page.locator("#palette")).to_have_value("2")
@@ -95,6 +109,7 @@ def run(browser, origin, browser_name):
     page.wait_for_function("document.querySelector('audio').currentTime > .1")
     if browser_name == "chromium":
         expect(page.locator("#pathSurface")).to_be_visible()
+        page.wait_for_function("window.growth > .25 && window.blossom > .025", timeout=25000)
         session = context.new_cdp_session(page)
         session.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 130, "y": 300}]})
         session.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 230, "y": 350}]})
@@ -123,6 +138,8 @@ def run(browser, origin, browser_name):
     })
     expect(page.locator("#palette")).to_have_value("2")
     expect(page.locator("#intention")).to_have_value("Ancient gardens")
+    if browser_name == "chromium":
+        page.wait_for_function("window.growth === 0 && window.blossom === 0")
     assert page.locator("audio").evaluate("(audio) => audio.paused")
 
     page.emulate_media(reduced_motion="reduce")

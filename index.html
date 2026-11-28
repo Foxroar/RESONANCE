@@ -26,8 +26,8 @@
 <h3>Choose an intention</h3>
 <div id="invitations">
 <button aria-pressed="false" data-world="tunnel" data-palette="4">Take me somewhere unfamiliar.</button>
-<button aria-pressed="false" data-world="sanctuary" data-palette="1" data-pace="45">Let me wander through a universe of ancient memories.</button>
-<button aria-pressed="false" data-world="architecture" data-palette="2" data-pace="45">Create a world that grows from silence into magnificent complexity.</button>
+<button aria-pressed="false" data-world="sanctuary" data-palette="1" data-pace="12">Let me wander through a universe of ancient memories.</button>
+<button aria-pressed="false" data-world="architecture" data-palette="2" data-pace="12">Create a world that grows from silence into magnificent complexity.</button>
 <button aria-pressed="false" data-world="sanctuary" data-palette="0">Show me something beautiful that I have never imagined.</button>
 </div>
 <label>Creative intention <input id="intention" maxlength="240" placeholder="Ancient forests, cosmic oceans, crystalline temples">
@@ -84,11 +84,11 @@
 <button id="variation">New visual variation</button>
 <button id="randomize">Randomize world</button>
 <label class="toggle">
-<input id="evolve" type="checkbox"> Continuous evolution</label>
+<input id="evolve" type="checkbox" checked> Continuous evolution</label>
 <label>Evolution pace <select id="evolutionRate">
-<option value="45">Gentle</option>
-<option value="20" selected>Flowing</option>
-<option value="8">Dynamic</option>
+<option value="12">Gentle</option>
+<option value="7" selected>Flowing</option>
+<option value="4">Dynamic</option>
 </select>
 </label>
 <label>Rendering world <select id="renderer">
