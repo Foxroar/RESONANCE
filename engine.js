@@ -256,12 +256,16 @@ void main() {
   float horizon = exp(-length(lens + vec2(.04, -.12)) * (2.8 - life * .55));
   float spotlight = exp(-dot(lens, lens) * 21.);
   float haze = .65 + .35 * cos(lens.x * 8. + sin(lens.y * 7. + seed) * 1.5);
+  float azimuth = atan(lens.y + .14, lens.x - .11 + .00001);
+  float shafts = pow(.5 + .5 * sin(azimuth * 5. + seed * .13), 9.);
+  shafts *= smoothstep(.09, .3, radius) * exp(-radius * 1.85);
   float dust = stars(lens * 34. + vec2(seed * .4, travelClock * .16));
   dust += stars(lens * 77. - vec2(travelClock * .08, seed * .13)) * (.23 + high.x * .53);
   vec3 color = shadow * (.23 + horizon * 2.65);
   color += glowColor * horizon * haze * (.16 + life * .34);
   color += glowColor * glow * (.16 + mid * .28 + energy * .28);
-  color += metal * (spotlight * (.22 + .34 * life) + dust * .44);
+  color += metal * (spotlight * (.27 + .38 * life) + dust * .56);
+  color += mix(glowColor, metal, .59) * shafts * (.13 + .78 * life);
 
   if (hit > .5) {
     vec3 p = ro + rd * depth;
@@ -276,7 +280,9 @@ void main() {
     float filament = pow(.5 + .5 * sin(length(p.xy) * 58. + p.z * 13.), 9.);
     vec3 surface = shadow * (.42 + diffuse * 2.2 + grain * .38);
     surface += metal * (diffuse * diffuse * (.28 + low.y * .28) + filament * (.13 + high.y * .33));
-    surface += glowColor * edge * (.30 + pulse * .14);
+    float trim = edge * (.10 + .90 * filament);
+    surface += metal * trim * (.42 + high.z * .57);
+    surface += glowColor * edge * (.20 + pulse * .14);
     color = mix(color, surface + color * .25, exp(-depth * .097));
   }
 
