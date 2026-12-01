@@ -35,13 +35,42 @@ def run(browser, origin, browser_name):
             if not request.url.startswith((origin + "/", "blob:", "data:")) else None)
     if browser_name == "chromium":
         page.add_init_script("""{
-          const uniform = WebGLRenderingContext.prototype.uniform2f;
+          const gl = WebGLRenderingContext.prototype;
+          const locations = new WeakMap();
+          const getUniform = gl.getUniformLocation;
+          gl.getUniformLocation = function(program, name) {
+            const location = getUniform.call(this, program, name);
+            if (location) locations.set(location, name);
+            return location;
+          };
+          const uniform1f = gl.uniform1f;
+          gl.uniform1f = function(location, value) {
+            const name = locations.get(location);
+            if (name === 'growth' || name === 'blossom') window[name] = value;
+            return uniform1f.call(this, location, value);
+          };
+          const draw = gl.drawArrays;
+          gl.drawArrays = function(...args) {
+            draw.apply(this, args);
+            if (window.sceneRendered || this.drawingBufferWidth < 10) return;
+            const pixel = new Uint8Array(4);
+            const colors = new Set();
+            for (const x of [.15, .35, .5, .65, .85]) {
+              this.readPixels(Math.floor(x * this.drawingBufferWidth),
+                Math.floor(.5 * this.drawingBufferHeight), 1, 1, this.RGBA, this.UNSIGNED_BYTE, pixel);
+              colors.add(pixel.slice(0, 3).join(','));
+            }
+            window.sceneRendered = colors.size >= 3;
+          };
+          const uniform = gl.uniform2f;
           WebGLRenderingContext.prototype.uniform2f = function(location, x, y) {
             if (x !== 0 && Math.abs(x) <= 1.4 && Math.abs(y) <= 1.4) window.steered = true;
             return uniform.call(this, location, x, y);
           };
         }""")
-    page.goto(origin)
+    with page.expect_response(lambda response: response.url == origin + "/arrival.webp") as art:
+        page.goto(origin)
+    assert art.value.ok
     expect(page.get_by_role("heading", name="Where shall we go today?")).to_be_visible()
     assert page.locator("#invitations button").count() == 4
     expect(page.locator("#studio")).not_to_have_attribute("open", "")
@@ -60,9 +89,10 @@ def run(browser, origin, browser_name):
     if browser_name == "chromium":
         expect(page.locator("#renderer")).to_have_value("tunnel")
         expect(page.locator("canvas").nth(1)).to_be_visible()
-        page.wait_for_function("document.querySelectorAll('canvas')[1].width !== 300")
+        page.wait_for_function("window.sceneRendered")
     page.locator("#palette").select_option("5")
     page.locator("#quality").select_option("0.45")
+    page.locator("#evolutionRate").select_option("4")
     page.locator("#intention").fill("Ancient gardens")
     page.locator("#intention").press("Tab")
     expect(page.locator("#palette")).to_have_value("2")
@@ -79,6 +109,7 @@ def run(browser, origin, browser_name):
     page.wait_for_function("document.querySelector('audio').currentTime > .1")
     if browser_name == "chromium":
         expect(page.locator("#pathSurface")).to_be_visible()
+        page.wait_for_function("window.growth > .25 && window.blossom > .025", timeout=25000)
         session = context.new_cdp_session(page)
         session.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 130, "y": 300}]})
         session.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 230, "y": 350}]})
@@ -107,6 +138,8 @@ def run(browser, origin, browser_name):
     })
     expect(page.locator("#palette")).to_have_value("2")
     expect(page.locator("#intention")).to_have_value("Ancient gardens")
+    if browser_name == "chromium":
+        page.wait_for_function("window.growth === 0 && window.blossom === 0")
     assert page.locator("audio").evaluate("(audio) => audio.paused")
 
     page.emulate_media(reduced_motion="reduce")
