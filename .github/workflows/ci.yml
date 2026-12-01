@@ -21,12 +21,20 @@ jobs:
       - run: |
           test -s index.html
           test -s style.css
+          test -s arrival.webp
           test -s engine.js
           grep -q 'engine.js' index.html
           grep -q 'style.css' index.html
       - run: |
           mkdir -p dist
-          cp index.html style.css engine.js dist/
+          cp index.html style.css engine.js arrival.webp dist/
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium webkit
+      - run: python tests/browser_smoke.py --browser chromium
+      - run: python tests/browser_smoke.py --browser webkit
       - uses: actions/upload-artifact@v4
         with:
           name: resonance-static-site

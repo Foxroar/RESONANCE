@@ -2,10 +2,26 @@
 Music is not merely something we hear. It is somewhere we can go.
 
 ## Run
-Open with a static web server (`python3 -m http.server 8000`) or deploy this repository to Vercel as a static site (framework preset Other, no build command). Import a local audio file and press play. Audio remains on the device; no account or backend is required.
+
+Serve the repository with `python3 -m http.server 8000`. Start with an invitation, enter a creative intention, or begin with the ambient world. Audio, video with supported audio, and personal images can be imported locally. Creative Studio contains rendering, audio, participation and imprint controls.
+
+## Development
+
+The Vercel build copies `index.html`, `style.css`, `engine.js`, and `arrival.webp` into `dist/`. GitHub Actions checks syntax, packages the same files, and runs Chromium and WebKit browser smoke tests. The tests generate their own local audio and image fixtures.
+
+```sh
+mkdir -p dist && cp index.html style.css engine.js arrival.webp dist/
+python -m pip install playwright==1.62.0
+python -m playwright install --with-deps chromium webkit
+python tests/browser_smoke.py --browser chromium
+python tests/browser_smoke.py --browser webkit
+```
 
 ## Prototype scope
-Six selectable visual studies: Journey, Meditation, Sacred Geometry, Cymatic Immersion, Mystery, Emergence. Canvas 2D and Web Audio FFT provide smoothed band-driven visuals. Cymatic patterns are artistic nodal approximations, not calibrated plate physics. Glyphs are invented marks, not translations of ancient languages. Live Creation and Collective Resonance are planned, not implemented. No streaming integration, adaptive learning, 3D navigation or external app integration yet. Mobile performance and audio compatibility require device testing.
+
+The original Canvas 2D studies and optional WebGL environments respond to locally analyzed audio. Dimensional worlds provide selectable palettes, adaptive resolution, procedural evolution, touch steering and manual Conductor effects. Creative intentions use local keyword matching. Imprints capture visual settings and intention text in a versioned JSON file. The application keeps audio and personal images on the device.
+
+Linux WebKit testing complements physical iPhone and iPad testing. On-device media formats, audio interruptions, thermal performance and battery use still require validation. Threads, Lineages, hosted Exchange and synchronized Collective Resonance remain future milestones.
 
 ## Foundational philosophy
 Geometry gives form to the intangible.
