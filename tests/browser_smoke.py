@@ -15,11 +15,21 @@ from playwright.sync_api import expect, sync_playwright
 
 def wav_fixture():
     output = io.BytesIO()
+    # Two deterministic, band-limited segments (30s each). Avoid a single
+    # narrow tone: the engine measures average energy over frequency bands.
+    rate = 16000
+    def segment(frequencies):
+        return b"".join(
+            struct.pack("<h", round(1800 * sum(
+                math.sin(2 * math.pi * frequency * i / rate)
+                for frequency in frequencies
+            )))
+            for i in range(rate)
+        ) * 30
     with wave.open(output, "wb") as audio:
-        audio.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
-        audio.writeframes(
-            b"".join(struct.pack("<h", int(500 * math.sin(i * .35))) for i in range(96000))
-        )
+        audio.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        audio.writeframes(segment([80, 120, 160, 200, 240]))
+        audio.writeframes(segment(list(range(2050, 3951, 125))))
     return {"name": "test.wav", "mimeType": "audio/wav", "buffer": output.getvalue()}
 
 
@@ -46,8 +56,14 @@ def run(browser, origin, browser_name):
           const uniform1f = gl.uniform1f;
           gl.uniform1f = function(location, value) {
             const name = locations.get(location);
-            if (name === 'growth' || name === 'blossom') window[name] = value;
+            if (['growth', 'blossom', 'seed', 'mode', 'travelClock'].includes(name)) window[name] = value;
             return uniform1f.call(this, location, value);
+          };
+          const uniform3f = gl.uniform3f;
+          gl.uniform3f = function(location, x, y, z) {
+            const name = locations.get(location);
+            if (name === 'low' || name === 'high') window[name] = [x, y, z];
+            return uniform3f.call(this, location, x, y, z);
           };
           const draw = gl.drawArrays;
           gl.drawArrays = function(...args) {
@@ -107,9 +123,40 @@ def run(browser, origin, browser_name):
     page.locator("#file").set_input_files(wav_fixture())
     page.locator("#start").click()
     page.wait_for_function("document.querySelector('audio').currentTime > .1")
+    # Randomize directly inside the journey while the current audio continues.
+    media = page.locator("audio")
+    page.set_viewport_size({"width": 820, "height": 1180})
+    expect(page.get_by_role("button", name="Randomize now")).to_be_in_viewport()
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.get_by_role("button", name="Randomize now")).to_be_in_viewport()
+    before = media.evaluate("""(audio) => {
+        window.randomizeMediaEvents = [];
+        for (const event of ['pause', 'seeking', 'emptied', 'loadstart']) {
+            audio.addEventListener(event, () => window.randomizeMediaEvents.push(event));
+        }
+        return { time: audio.currentTime, src: audio.currentSrc };
+    }""")
     if browser_name == "chromium":
         expect(page.locator("#pathSurface")).to_be_visible()
-        page.wait_for_function("window.growth > .25 && window.blossom > .025", timeout=25000)
+        page.wait_for_function("window.low && window.high && window.low[1] > window.high[0] + .08")
+        original_seed = page.evaluate("window.seed")
+        original_mode = page.evaluate("window.mode")
+        original_travel = page.evaluate("window.travelClock")
+    page.get_by_role("button", name="Randomize now").click()
+    expect(page.locator("#controls")).to_be_hidden()
+    page.wait_for_function("(time) => document.querySelector('audio').currentTime > time + .25", arg=before["time"])
+    assert media.evaluate("(audio) => !audio.paused && !audio.ended")
+    assert media.evaluate("(audio) => audio.currentSrc") == before["src"]
+    assert page.evaluate("window.randomizeMediaEvents") == []
+    if browser_name == "chromium":
+        page.wait_for_function("(seed) => Math.abs(window.seed - seed) > 20", arg=original_seed)
+        page.wait_for_function("(mode) => Math.abs(window.mode - mode) > .2", arg=original_mode)
+        page.wait_for_function("(clock) => window.travelClock > clock + .3", arg=original_travel)
+        page.wait_for_function("window.growth > .25 && window.blossom > .025", timeout=30000)
+        # Seek to the second, high-frequency segment and verify real spectral input
+        # rather than merely checking the ambient animation.
+        media.evaluate("(audio) => { audio.currentTime = 32; }")
+        page.wait_for_function("window.high[0] > window.low[1] + .08", timeout=15000)
         session = context.new_cdp_session(page)
         session.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 130, "y": 300}]})
         session.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 230, "y": 350}]})

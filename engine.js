@@ -175,7 +175,17 @@ function adaptQuality(elapsed) {
 }
 let gpu=null,worldMorph=1,life=0,travelClock=0;
 let journeyPhase = 0, sectionEnergy = 0;
-$('randomize').onclick=()=>{const options=['tunnel','sanctuary','architecture'];const choices=options.filter(x=>x!==$('renderer').value);$('renderer').value=choices[Math.floor(Math.random()*choices.length)];$('renderer').onchange();$('variation').click();};
+function randomizeWorld() {
+  const worlds = ['tunnel', 'sanctuary', 'architecture'];
+  const options = worlds.filter(world => world !== $('renderer').value);
+  $('renderer').value = options[Math.floor(Math.random() * options.length)];
+  $('renderer').onchange();
+  // Keep playback and the journey clock intact, even if GPU initialization falls back.
+  seed = (seed + 25 + Math.random() * 50) % 100;
+  needsFrame = true;
+  if ($('renderer').value !== 'classic') $('status').textContent = 'New visual world generated.';
+}
+$('randomize').onclick = $('randomizeNow').onclick = randomizeWorld;
 function initDimension(){
  const gl=dimensional.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL unavailable');
  const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
