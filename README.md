@@ -7,7 +7,7 @@ Serve the repository with `python3 -m http.server 8000`. Start with an invitatio
 
 ## Development
 
-The Vercel build copies `index.html`, `style.css`, `engine.js`, and `arrival.webp` into `dist/`. GitHub Actions checks syntax, packages the same files, and runs Chromium and WebKit browser smoke tests. The tests generate their own local audio and image fixtures.
+The Vercel build copies `index.html`, `style.css`, `engine.js`, and `arrival.webp` into `dist/`. GitHub Actions checks syntax, packages the same files, and runs Chromium and WebKit browser smoke tests. The tests generate their own local audio and image fixtures, verify in-journey randomization without replacing the playing track, and check Chromium spectral response and sustained world evolution. Physical iPad testing is still required.
 
 ```sh
 mkdir -p dist && cp index.html style.css engine.js arrival.webp dist/
