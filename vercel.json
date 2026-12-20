@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "mkdir -p dist && cp index.html style.css engine.js dist/",
+  "buildCommand": "mkdir -p dist && cp index.html style.css engine.js arrival.webp dist/",
   "outputDirectory": "dist",
   "installCommand": ""
 }
